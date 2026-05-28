@@ -143,11 +143,26 @@ two of them prohibit redistribution of audio (hence the manifests-only design):
 | GigaSpeech | SpeechColab gated agreement | ❌ no — fetch via the SpeechColab agreement |
 | SPGISpeech | Kensho, academic / non-commercial | ❌ no — register/download from Kensho |
 
-**For any public release, distribute manifests + a download script only — do not
-republish GigaSpeech or SPGISpeech audio.** The vendored normalizer files are
-Apache-2.0 (© OpenAI / HuggingFace, from the Open ASR Leaderboard).
+**This repo distributes manifests + a downloader only — it does not republish
+GigaSpeech or SPGISpeech audio.** GigaSpeech and SPGISpeech further restrict
+their transcripts and derivatives; obtain the right to use those from the
+original providers.
+
+This repository is dual-licensed (see [`LICENSE`](LICENSE)):
+
+- **Code** (`download_audio.py`, `normalizer/`) — Apache-2.0 (the vendored
+  normalizer files are © OpenAI / HuggingFace, from the Open ASR Leaderboard).
+- **Dataset annotations** (`instruction` / `preference_text` in the manifest) —
+  CC BY-SA 4.0 (ShareAlike, to honor Earnings-22's license).
+- **Source audio and original transcripts** — retain their per-corpus licenses
+  above; this repo does not relicense them.
 
 ## Citation
 
-Preference-ASR (Interspeech 2026). Citation details to follow. Please also cite
-the seven source corpora.
+If you use Preference-ASR, please cite the paper (see [`CITATION.cff`](CITATION.cff)):
+
+> N. R. Koluguri, S. Meister, N. Karpov, P. Zelasko, D. Raj, J. Balam, and
+> B. Ginsburg, "Preference-ASR: A Preference-Aware Test Set for Benchmarking ASR
+> in the Era of Speech LLMs," *under review at Interspeech 2026*.
+
+Please also cite the seven source corpora.
