@@ -1,0 +1,17 @@
+# Audio is not distributed in this repo. download_audio.py writes the clips
+# into data/<corpus>/ -- keep them out of git.
+/data/ami/
+/data/common_voice/
+/data/earnings22/
+/data/gigaspeech/
+/data/librispeech/
+/data/spgispeech/
+/data/voxpopuli/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
