@@ -2,15 +2,19 @@
 """
 Rebuild the Preference-ASR audio from public sources.
 
-The released manifest (data/preference_asr_testset.jsonl) ships with relative
-audio paths but, for the public release, WITHOUT the audio files. This script
-fetches the exact clips referenced by the manifest and writes them to the
-expected relative paths so the benchmark becomes runnable.
+The Preference-ASR dataset (manifest + redistributable audio) is hosted on the
+Hugging Face dataset ``nvidia/preference-asr-bench``. This script fetches the
+manifest (if it is not already present locally) and the exact audio clips it
+references, writing them to the expected relative paths so the benchmark becomes
+runnable.
 
-Sources
+Corpora
 -------
-Six corpora are reproduced byte-for-byte from the Open ASR Leaderboard test
-data:
+The benchmark covers four corpora: AMI, LibriSpeech, Common Voice, and
+VoxPopuli.
+
+AMI, LibriSpeech and Common Voice audio is reproduced from the Open ASR
+Leaderboard test data:
 
     hf-audio/esb-datasets-test-only-sorted   (config = dataset name)
 
@@ -23,12 +27,20 @@ dataset's own ``file_name`` field (already 16 kHz mono WAV):
 
     ArtificialAnalysis/VoxPopuli-Cleaned-AA   (audio/<file_name>)
 
-Gated datasets
---------------
-GigaSpeech and SPGISpeech are gated on HuggingFace. You must (1) accept their
-terms on the dataset page and (2) provide an HF token (``--hf-token`` or the
-HF_TOKEN env var / ``huggingface-cli login``). Their licenses prohibit
-*re-distribution* of audio but allow you to download it yourself for research.
+Common Voice (text only)
+------------------------
+The Preference-ASR release ships Common Voice **text labels only** -- its audio
+is not redistributed. This script can still reconstruct the Common Voice audio
+for you directly from the ESB source above; it is never served from an NVIDIA
+mirror.
+
+Mirror (authorized users)
+-------------------------
+AMI, LibriSpeech and VoxPopuli may also be pulled in one shot from an HF dataset
+mirror that stores each clip at ``data/<corpus>/<filename>`` -- exactly the
+layout this script writes. Pass ``--mirror-repo <org/name>`` (and a token with
+read access if the mirror is private). Common Voice is never in the mirror -- its
+audio is not redistributable -- so it always falls back to the ESB source.
 
 Usage
 -----
@@ -37,6 +49,7 @@ Usage
     python download_audio.py                              # all corpora
     python download_audio.py --datasets librispeech ami   # a subset
     python download_audio.py --manifest data/preference_asr_testset.jsonl --root .
+    python download_audio.py --mirror-repo org/preference-asr-bench   # via mirror
 """
 
 import argparse
@@ -53,19 +66,23 @@ from tqdm import tqdm
 
 HF_ESB = "hf-audio/esb-datasets-test-only-sorted"
 VOX_REPO = "ArtificialAnalysis/VoxPopuli-Cleaned-AA"
+DATASET_REPO = "nvidia/preference-asr-bench"   # hosts the manifest + redistributable audio
+MANIFEST_IN_REPO = "data/preference_asr_testset.jsonl"
 
 # HuggingFace split(s) to load per esb config. LibriSpeech test is split into
 # clean/other; we load both and let the id filter pick the referenced clips.
 ESB_SPLITS = {
     "ami": ["test"],
     "common_voice": ["test"],
-    "earnings22": ["test"],
-    "gigaspeech": ["test"],
     "librispeech": ["test.clean", "test.other"],
-    "spgispeech": ["test"],
 }
-GATED = {"gigaspeech", "spgispeech"}
 ALL_DATASETS = list(ESB_SPLITS) + ["voxpopuli"]
+
+# Corpora that an HF mirror (``--mirror-repo``) is allowed to serve. Common Voice
+# is deliberately excluded -- its audio is not redistributable, so it is only ever
+# reconstructed from the ESB source by the user themselves (the manifest ships
+# Common Voice text only).
+MIRROR_DATASETS = {"ami", "librispeech", "voxpopuli"}
 
 TARGET_SR = 16000
 
@@ -93,14 +110,9 @@ def decode_audio(audio_field):
     return arr, sr
 
 
-def to_16k(arr, sr, dataset, out_name):
-    """Resample to 16 kHz, reproducing the original earnings22 quirk where the
-    '4432298' call was already 16 kHz and the rest were treated as 22.05 kHz."""
+def to_16k(arr, sr):
+    """Resample to 16 kHz mono."""
     import librosa
-    if dataset == "earnings22":
-        if out_name.startswith("4432298"):
-            return arr.astype(np.float32)
-        return librosa.resample(arr, orig_sr=22050, target_sr=TARGET_SR).astype(np.float32)
     if sr != TARGET_SR:
         return librosa.resample(arr, orig_sr=sr, target_sr=TARGET_SR).astype(np.float32)
     return arr.astype(np.float32)
@@ -131,7 +143,7 @@ def fetch_esb(dataset, needed, audio_dir, hf_token):
         arr, sr = decode_audio(sample["audio"])
         if arr is None:
             continue
-        sf.write(out_path, to_16k(arr, sr, dataset, name), TARGET_SR, format="FLAC")
+        sf.write(out_path, to_16k(arr, sr), TARGET_SR, format="FLAC")
 
 
 def fetch_voxpopuli(needed, audio_dir, hf_token):
@@ -151,23 +163,68 @@ def fetch_voxpopuli(needed, audio_dir, hf_token):
         shutil.copyfile(cached, out_path)
 
 
+def fetch_from_mirror(dataset, needed, audio_dir, repo, hf_token):
+    """Pull clips for ``dataset`` from an HF dataset mirror that stores them at
+    ``data/<dataset>/<filename>`` (e.g. an internal preference-asr-bench mirror)."""
+    from huggingface_hub import hf_hub_download
+    for name in tqdm(sorted(needed), desc=f"{dataset} (mirror)"):
+        out_path = os.path.join(audio_dir, name)
+        if os.path.exists(out_path):
+            continue
+        try:
+            cached = hf_hub_download(
+                repo_id=repo, filename=f"data/{dataset}/{name}",
+                repo_type="dataset", token=hf_token or True,
+            )
+        except Exception:
+            continue  # reported as missing in the summary
+        shutil.copyfile(cached, out_path)
+
+
+def ensure_manifest(manifest_path, dataset_repo, hf_token):
+    """Make sure the manifest exists locally; if not, fetch it from the HF
+    dataset (the manifest is not bundled in the code repo)."""
+    if os.path.isfile(manifest_path):
+        return
+    from huggingface_hub import hf_hub_download
+    print(f"Manifest not found locally; downloading from {dataset_repo} ...")
+    cached = hf_hub_download(repo_id=dataset_repo, filename=MANIFEST_IN_REPO,
+                            repo_type="dataset", token=hf_token or True)
+    os.makedirs(os.path.dirname(manifest_path) or ".", exist_ok=True)
+    shutil.copyfile(cached, manifest_path)
+    print(f"Manifest written to {manifest_path}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--manifest", default="data/preference_asr_testset.jsonl",
-                    help="Path to the test-set manifest (relative to --root).")
+    ap.add_argument("--manifest", default=MANIFEST_IN_REPO,
+                    help="Path to the test-set manifest (relative to --root). "
+                         "Auto-downloaded from --dataset-repo if absent.")
+    ap.add_argument("--dataset-repo", default=DATASET_REPO,
+                    help="HF dataset that hosts the manifest (and the "
+                         "redistributable audio).")
     ap.add_argument("--root", default=".",
                     help="Release root; audio is written under <root>/data/<dataset>/.")
     ap.add_argument("--datasets", nargs="*", default=None,
                     help="Subset of datasets to fetch (default: all referenced).")
     ap.add_argument("--hf-token", default=os.environ.get("HF_TOKEN"),
-                    help="HF token for gated datasets (gigaspeech, spgispeech).")
+                    help="HF token (only needed for a private --mirror-repo).")
+    ap.add_argument("--mirror-repo", default=None,
+                    help="Optional HF dataset repo (org/name) that mirrors the "
+                         "redistributable corpora (AMI, LibriSpeech, VoxPopuli) at "
+                         "data/<corpus>/<file>. When set, those corpora are pulled "
+                         "from here instead of the public sources; Common Voice "
+                         "always uses the ESB source.")
     args = ap.parse_args()
 
     manifest_path = args.manifest if os.path.isabs(args.manifest) \
         else os.path.join(args.root, args.manifest)
-    if not os.path.isfile(manifest_path):
-        sys.exit(f"Manifest not found: {manifest_path}")
+    try:
+        ensure_manifest(manifest_path, args.dataset_repo, args.hf_token)
+    except Exception as e:
+        sys.exit(f"Manifest not found locally and could not be fetched from "
+                 f"{args.dataset_repo}: {e}")
 
     needed = defaultdict(set)
     for line in open(manifest_path, encoding="utf-8"):
@@ -195,15 +252,15 @@ def main():
 
         print(f"\n=== {ds}: fetching {len(needed[ds]) - present()}/{len(needed[ds])} clips ===")
         try:
-            if ds == "voxpopuli":
+            if args.mirror_repo and ds in MIRROR_DATASETS:
+                fetch_from_mirror(ds, needed[ds], audio_dir,
+                                  args.mirror_repo, args.hf_token)
+            elif ds == "voxpopuli":
                 fetch_voxpopuli(needed[ds], audio_dir, args.hf_token)
             else:
                 fetch_esb(ds, needed[ds], audio_dir, args.hf_token)
         except Exception as e:
             print(f"[error] {ds}: {e}")
-            if ds in GATED:
-                print("        This dataset is gated -- accept its terms on the "
-                      "HF page and pass --hf-token / set HF_TOKEN.")
 
         have = present()
         report[ds] = (have, len(needed[ds]) - have)
@@ -221,8 +278,7 @@ def main():
                 ok = False
             print(f"  {'OK ' if miss == 0 else '!! '}{ds:<14} {have}/{have + miss} present")
     if not ok:
-        print("\nSome clips are missing -- most likely a gated dataset without a "
-              "valid --hf-token. See warnings above.")
+        print("\nSome clips are missing -- see warnings above.")
         sys.exit(1)
     print("\nAll referenced audio is present. The benchmark is ready to run.")
 
