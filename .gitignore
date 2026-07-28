@@ -2,10 +2,7 @@
 # into data/<corpus>/ -- keep them out of git.
 /data/ami/
 /data/common_voice/
-/data/earnings22/
-/data/gigaspeech/
 /data/librispeech/
-/data/spgispeech/
 /data/voxpopuli/
 
 # Python

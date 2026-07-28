@@ -1,0 +1,61 @@
+cff-version: 1.2.0
+message: "If you use Preference-ASR, please cite the paper below."
+title: "Preference-ASR: A Preference-Aware Test Set for Benchmarking ASR in the Era of Speech LLMs"
+type: dataset
+authors:
+  - family-names: Koluguri
+    given-names: "Nithin Rao"
+    affiliation: NVIDIA
+    email: nkoluguri@nvidia.com
+  - family-names: Meister
+    given-names: Sasha
+    affiliation: NVIDIA
+    email: ameister@nvidia.com
+  - family-names: Karpov
+    given-names: Nikolay
+    affiliation: NVIDIA
+    email: nkarpov@nvidia.com
+  - family-names: Zelasko
+    given-names: Piotr
+    affiliation: NVIDIA
+    email: pzelasko@nvidia.com
+  - family-names: Raj
+    given-names: Desh
+    affiliation: NVIDIA
+    email: r.desh26@gmail.com
+  - family-names: Balam
+    given-names: Jagadeesh
+    affiliation: NVIDIA
+    email: jbalam@nvidia.com
+  - family-names: Ginsburg
+    given-names: Boris
+    affiliation: NVIDIA
+    email: bginsburg@nvidia.com
+preferred-citation:
+  type: conference-paper
+  title: "Preference-ASR: A Preference-Aware Test Set for Benchmarking ASR in the Era of Speech LLMs"
+  authors:
+    - family-names: Koluguri
+      given-names: "Nithin Rao"
+      affiliation: NVIDIA
+    - family-names: Meister
+      given-names: Sasha
+      affiliation: NVIDIA
+    - family-names: Karpov
+      given-names: Nikolay
+      affiliation: NVIDIA
+    - family-names: Zelasko
+      given-names: Piotr
+      affiliation: NVIDIA
+    - family-names: Raj
+      given-names: Desh
+      affiliation: NVIDIA
+    - family-names: Balam
+      given-names: Jagadeesh
+      affiliation: NVIDIA
+    - family-names: Ginsburg
+      given-names: Boris
+      affiliation: NVIDIA
+  collection-title: "Proc. Interspeech 2026"
+  year: 2026
+  notes: "Accepted at Interspeech 2026. Citation details will be finalized upon publication."
